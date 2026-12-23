@@ -28,3 +28,15 @@ Catch-up after downtime is retrospective; OHLC next-open and stop/target fills
 are calculated after candle close, not real-time executed quotes.
 The whole observation history is replayed for reproducibility, so long-running
 performance and disk growth still need benchmarking. No exchange key or order API.
+
+## V3.2 grouped consensus research
+The historical dashboard supports the original five-rule baseline and an opt-in
+12-module consensus. Ten directional rules vote in four related groups;
+volatility and data quality are mandatory veto gates. This is deterministic
+OHLCV analysis, not twelve independent AI models, not statistically independent
+signals, and not a calibrated probability. Thresholds are unoptimized.
+The comparison uses a common start bar and includes cash and full-allocation
+buy-and-hold net of estimated costs. A short historical comparison is not proof
+of future results. The persistent forward observer intentionally retains the
+original baseline for session reproducibility; consensus forward sessions
+require separate versioned configuration and validation.
