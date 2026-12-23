@@ -37,6 +37,13 @@ OHLCV analysis, not twelve independent AI models, not statistically independent
 signals, and not a calibrated probability. Thresholds are unoptimized.
 The comparison uses a common start bar and includes cash and full-allocation
 buy-and-hold net of estimated costs. A short historical comparison is not proof
-of future results. The persistent forward observer intentionally retains the
-original baseline for session reproducibility; consensus forward sessions
-require separate versioned configuration and validation.
+of future results. 
+
+## V3.3 forward consensus
+Start `python forward_paper.py --strategy consensus12` for a separate 50 USDT
+simulated session, default ~/.dnz-paper/consensus12.sqlite3. It seeds 35 closed
+bars without trades. The existing baseline session format and default path
+remain unchanged. A strategy change requires a new database. The dashboard
+selects either session, displays votes and warns about stale data. Delayed bars
+are counted when observed at least one interval after close; their simulated
+fills are not actual live executions. No host is deployed by this change.
