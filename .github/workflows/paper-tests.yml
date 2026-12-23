@@ -1,7 +1,7 @@
 name: Paper Lab tests
 on:
   push:
-    branches: [v3-paper-lab]
+    branches: [v3-paper-lab, v3-3-forward-consensus]
   pull_request:
     branches: [main]
 permissions:
