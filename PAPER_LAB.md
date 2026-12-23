@@ -47,3 +47,24 @@ remain unchanged. A strategy change requires a new database. The dashboard
 selects either session, displays votes and warns about stale data. Delayed bars
 are counted when observed at least one interval after close; their simulated
 fills are not actual live executions. No host is deployed by this change.
+
+## V3.4 deployment package
+On a Linux machine with Docker Engine and Compose v2 installed:
+```sh
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=50 observer
+```
+The observer and dashboard run as a non-root user. A named volume persists the
+simulated account's source observations across normal container restarts. Do not
+use `docker compose down -v` unless intentionally deleting the data.
+The dashboard binds only to host loopback at port 8501, not the public internet.
+For remote access, use an authenticated SSH tunnel (local port 8501 to server
+localhost:8501) or configure a separately authenticated HTTPS proxy.
+For a consistent backup, stop both services and back up the named volume,
+then restart them. Keep backups private.
+`python deployment_smoke.py` runs a finite check of the actual public data API
+with a disposable database; it does not place trades. A successful smoke check
+does not establish profitability, 24/7 availability, or exchange execution.
+No cloud account, billing plan, VM, or public dashboard has been provisioned.
+The host must remain running and have lawful access to the public data endpoint.
