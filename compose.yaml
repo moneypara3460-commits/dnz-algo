@@ -1,0 +1,37 @@
+services:
+  observer:
+    build: .
+    image: dnz-paper:local
+    restart: unless-stopped
+    command: ["python", "forward_paper.py", "--strategy", "consensus12", "--db", "/data/consensus12.sqlite3"]
+    volumes:
+      - paper-data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+  dashboard:
+    image: dnz-paper:local
+    build: .
+    restart: unless-stopped
+    command: ["streamlit", "run", "forward_dashboard.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true", "--browser.gatherUsageStats=false"]
+    environment:
+      DNZ_PAPER_DB: /data/consensus12.sqlite3
+    volumes:
+      - paper-data:/data:ro
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      - observer
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  paper-data:
