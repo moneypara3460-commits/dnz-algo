@@ -24,3 +24,44 @@ jobs:
           python-version: '3.11'
       - run: pip install requests
       - run: python deployment_smoke.py
+  compose-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start actual services
+        run: docker compose up -d --build
+      - name: Verify persisted wallet and dashboard HTTP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ready=0
+          for attempt in $(seq 1 36); do
+            if curl -fsS http://127.0.0.1:8501/_stcore/health >/dev/null &&
+              docker compose exec -T dashboard python -c 'import sqlite3; from forward_paper import report; db=sqlite3.connect("file:/data/consensus12.sqlite3?mode=ro",uri=True); db.execute("BEGIN"); r=report(db); assert r["strategy"]=="consensus12" and r["initial"]==50; print(r["seed_last_open_ms"])' > seed.txt; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          test "$ready" = 1
+          cat seed.txt
+          docker compose restart observer dashboard
+          ready=0
+          for attempt in $(seq 1 36); do
+            if curl -fsS http://127.0.0.1:8501/_stcore/health >/dev/null &&
+              docker compose exec -T dashboard python -c 'import sqlite3; from forward_paper import report; db=sqlite3.connect("file:/data/consensus12.sqlite3?mode=ro",uri=True); db.execute("BEGIN"); r=report(db); print(r["seed_last_open_ms"])' > restarted.txt; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          test "$ready" = 1
+          diff seed.txt restarted.txt
+          echo "Compose HTTP health, read-only persisted session and restart verified."
+      - name: Diagnostics
+        if: always()
+        run: docker compose ps -a && docker compose logs --tail=100
+      - name: Cleanup disposable CI services
+        if: always()
+        run: docker compose down -v
