@@ -64,11 +64,15 @@ def votes(history):
         "breakout": int(latest > max(closes[-11:-1])),
     }
 
-def replay(candles, cfg=Config()):
+def replay(candles, cfg=Config(), *, strategy='baseline'):
     """Signal at prior close, entry at next open; adverse-first OHLC exits.
     Single position, no leverage, no shorting. Final open position marked,
     not force-closed. Gap losses may exceed the estimated risk budget.
     """
+    from analysis_modules import analyse, decision, WARMUP
+    if strategy not in ("baseline", "consensus12"):
+        raise ValueError("Unknown strategy")
+    warmup = 21 if strategy == "baseline" else WARMUP
     candles = list(candles)
     validate(candles)
     cash = cfg.initial
@@ -78,9 +82,11 @@ def replay(candles, cfg=Config()):
     trades, curve = [], []
     fees = 0.0
     for i, c in enumerate(candles):
-        if position is None and not halted and i >= 21:
-            signals = votes(candles[max(0,i-21):i])
-            if sum(signals.values()) >= 4:
+        if position is None and not halted and i >= warmup:
+            prior = candles[i-warmup:i]
+            allowed = (sum(votes(prior).values()) >= 4 if strategy == "baseline"
+                       else decision(analyse(prior)))
+            if allowed:
                 entry = c.open * (1+cfg.slippage)
                 stop = entry * (1-cfg.stop_fraction)
                 target = entry * (1+cfg.stop_fraction*cfg.reward_ratio)
