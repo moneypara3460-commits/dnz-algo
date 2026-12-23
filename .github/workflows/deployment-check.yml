@@ -1,0 +1,26 @@
+name: Paper deployment checks
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker build -t dnz-paper:ci .
+      - run: docker run --rm --entrypoint python dnz-paper:ci -c "import streamlit, requests, pandas, forward_paper, analysis_modules; assert hasattr(streamlit, 'fragment'); assert len(analysis_modules.NAMES)==12"
+  public-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - run: python deployment_smoke.py

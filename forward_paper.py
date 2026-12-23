@@ -8,12 +8,21 @@ import sqlite3
 import time
 
 from paper_engine import Candle, Config, replay, validate
+from analysis_modules import WARMUP, analyse, decision
 
 INTERVALS = {"5m": 300_000, "15m": 900_000, "1h": 3_600_000}
 SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT")
 PUBLIC_URL = "https://data-api.binance.vision/api/v3/klines"
 DEFAULT_DB = Path.home() / ".dnz-paper" / "forward.sqlite3"
 VERSION = 1
+CONSENSUS_VERSION = 2
+STRATEGIES = ("baseline", "consensus12")
+CONSENSUS_DB = DEFAULT_DB.with_name("consensus12.sqlite3")
+
+def warmup_for(strategy):
+    if strategy not in STRATEGIES:
+        raise ValueError("Unknown strategy")
+    return 21 if strategy == "baseline" else WARMUP
 
 def connect(path):
     path = Path(path)
@@ -28,19 +37,24 @@ def connect(path):
 def history(db):
     return [Candle(*r) for r in db.execute("SELECT t,o,h,l,c,v FROM candles ORDER BY t")]
 
-def settings(symbol, interval, cfg):
+def settings(symbol, interval, cfg, strategy="baseline"):
     if symbol not in SYMBOLS or interval not in INTERVALS:
         raise ValueError("Unsupported market or interval")
-    return json.dumps({"version": VERSION, "symbol": symbol, "interval": interval,
-                       "config": asdict(cfg)}, sort_keys=True)
+    warmup_for(strategy)
+    meta = {"version": VERSION, "symbol": symbol, "interval": interval,
+            "config": asdict(cfg)}
+    if strategy == "consensus12":
+        meta.update(version=CONSENSUS_VERSION, strategy=strategy, warmup=WARMUP)
+    return json.dumps(meta, sort_keys=True)
 
-def ingest(db, candles, symbol, interval, cfg=Config(), now_ms=None):
-    """First sync seeds exactly 21 closed bars without trades.
+def ingest(db, candles, symbol, interval, cfg=Config(), now_ms=None, *, strategy="baseline"):
+    """First sync seeds strategy-specific closed bars without trades.
     Later syncs append contiguous closed bars, reject changes to stored bars,
     and replay only forward from the initial seed. Catch-up is retrospective.
     """
     now_ms = int(time.time()*1000) if now_ms is None else now_ms
-    expected = settings(symbol, interval, cfg)
+    expected = settings(symbol, interval, cfg, strategy)
+    warmup = warmup_for(strategy)
     step = INTERVALS[interval]
     incoming = list(candles)
     validate(incoming)
@@ -53,9 +67,9 @@ def ingest(db, candles, symbol, interval, cfg=Config(), now_ms=None):
         row = db.execute("SELECT settings FROM meta WHERE id=1").fetchone()
         old = history(db)
         if row is None:
-            if old or len(incoming)<21:
-                raise ValueError("Need 21 closed warm-up candles")
-            incoming = incoming[-21:]
+            if old or len(incoming)<warmup:
+                raise ValueError(f"Need {warmup} closed warm-up candles")
+            incoming = incoming[-warmup:]
             if now_ms-(incoming[-1].time+step) >= step:
                 raise ValueError("Initial data is stale")
             db.execute("INSERT INTO meta VALUES(1,?)", (expected,))
@@ -85,26 +99,34 @@ def report(db):
     if row is None:
         raise ValueError("Session has not been initialized")
     meta = json.loads(row[0])
-    if meta["version"] != VERSION:
-        raise ValueError("Unsupported session version")
+    strategy = meta.get("strategy", "baseline")
+    warmup = warmup_for(strategy)
+    cfg = Config(**meta["config"])
+    if meta != json.loads(settings(meta["symbol"], meta["interval"], cfg, strategy)):
+        raise ValueError("Unsupported session version or configuration")
     candles = history(db)
-    if len(candles)<21:
+    if len(candles)<warmup:
         raise ValueError("Incomplete session")
-    r = replay(candles, Config(**meta["config"]))
-    r["curve"] = r["curve"][21:]
-    r.update(market=meta["symbol"], interval=meta["interval"],
+    r = replay(candles, cfg, strategy=strategy)
+    r["curve"] = r["curve"][warmup:]
+    step = INTERVALS[meta["interval"]]
+    seed_time = candles[warmup-1].time
+    late = db.execute("SELECT COUNT(*) FROM candles WHERE t>? AND observed_ms-t>=?", (seed_time, 2*step)).fetchone()[0]
+    r.update(market=meta["symbol"], interval=meta["interval"], strategy=strategy,
              last_closed_open_ms=candles[-1].time,
-             seed_last_open_ms=candles[20].time,
-             observed_bars=len(candles)-21,
+             seed_last_open_ms=seed_time,
+             observed_bars=len(candles)-warmup, late_bars=late,
+             latest_votes=analyse(candles) if strategy=="consensus12" else {},
+             consensus_pass=decision(analyse(candles)) if strategy=="consensus12" else None,
              mode="forward OHLC simulation; delayed fills, not executable quotes")
     return r
 
-def fetch_closed(symbol, interval, start=None, now_ms=None):
+def fetch_closed(symbol, interval, start=None, now_ms=None, *, strategy="baseline"):
     import requests
     now_ms = int(time.time()*1000) if now_ms is None else now_ms
     settings(symbol, interval, Config())
     step = INTERVALS[interval]
-    params = {"symbol":symbol,"interval":interval,"limit":1000 if start is not None else 22}
+    params = {"symbol":symbol,"interval":interval,"limit":1000 if start is not None else warmup_for(strategy)+1}
     if start is not None:
         params["startTime"] = start
     response = requests.get(PUBLIC_URL, params=params, timeout=15)
@@ -115,8 +137,8 @@ def fetch_closed(symbol, interval, start=None, now_ms=None):
     return [Candle(int(x[0]),*map(float,x[1:6])) for x in rows
             if int(x[6])<now_ms and int(x[0])+step<=now_ms]
 
-def sync(db, symbol, interval, cfg=Config()):
-    expected = settings(symbol,interval,cfg)
+def sync(db, symbol, interval, cfg=Config(), *, strategy="baseline"):
+    expected = settings(symbol,interval,cfg,strategy)
     meta = db.execute("SELECT settings FROM meta WHERE id=1").fetchone()
     if meta and meta[0]!=expected:
         raise ValueError("Session configuration changed")
@@ -124,12 +146,13 @@ def sync(db, symbol, interval, cfg=Config()):
     step = INTERVALS[interval]
     now = int(time.time()*1000)
     # Include the last candle to detect provider revisions; each poll can recover 999 new bars.
-    batch = fetch_closed(symbol,interval,last,now)
-    return ingest(db,batch,symbol,interval,cfg,now)
+    batch = fetch_closed(symbol,interval,last,now,strategy=strategy)
+    return ingest(db,batch,symbol,interval,cfg,now,strategy=strategy)
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--db",type=Path,default=DEFAULT_DB)
+    p.add_argument("--db",type=Path)
+    p.add_argument("--strategy",choices=STRATEGIES,default="baseline")
     p.add_argument("--symbol",choices=SYMBOLS,default="BTCUSDT")
     p.add_argument("--interval",choices=INTERVALS,default="5m")
     p.add_argument("--poll",type=int,default=30)
@@ -138,15 +161,16 @@ def main():
     args = p.parse_args()
     if args.poll<15:
         p.error("poll must be >=15 seconds")
-    with closing(connect(args.db)) as db:
+    db_path = args.db or (CONSENSUS_DB if args.strategy=="consensus12" else DEFAULT_DB)
+    with closing(connect(db_path)) as db:
         if args.status:
             print(json.dumps(report(db),ensure_ascii=False))
             return
         while True:
             try:
-                added=sync(db,args.symbol,args.interval)
+                added=sync(db,args.symbol,args.interval,strategy=args.strategy)
                 r=report(db)
-                print(json.dumps({k:r[k] for k in ("market","final","pnl","observed_bars","halted","last_closed_open_ms")}|{"new_bars":added}),flush=True)
+                print(json.dumps({k:r[k] for k in ("market","strategy","final","pnl","observed_bars","late_bars","halted","last_closed_open_ms")}|{"new_bars":added}),flush=True)
             except Exception as exc:
                 print(f"Sync failed; no new simulated fills: {type(exc).__name__}: {exc}",flush=True)
                 if args.once:
