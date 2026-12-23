@@ -14,5 +14,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m compileall -q paper_engine.py paper_app.py forward_paper.py forward_dashboard.py
+      - run: python -m compileall -q paper_engine.py paper_app.py forward_paper.py forward_dashboard.py analysis_modules.py compare_strategies.py
       - run: python -m unittest discover -s tests -v
