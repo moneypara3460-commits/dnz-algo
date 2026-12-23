@@ -1,0 +1,18 @@
+name: Paper Lab tests
+on:
+  push:
+    branches: [v3-paper-lab]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q paper_engine.py paper_app.py forward_paper.py forward_dashboard.py analysis_modules.py compare_strategies.py
+      - run: python -m unittest discover -s tests -v
