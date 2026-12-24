@@ -27,12 +27,21 @@ jobs:
       - run: gradle -p mobile --no-daemon :app:assembleDebug :app:lintDebug
       - name: Verify APK exists
         run: test -s mobile/app/build/outputs/apk/debug/app-debug.apk
+      - name: Enable KVM for Android emulator
+        run: |
+          test -c /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
       - name: Verify native launch
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
+          disable-linux-hw-accel: false
           disable-animations: true
           script: |
             adb install mobile/app/build/outputs/apk/debug/app-debug.apk
