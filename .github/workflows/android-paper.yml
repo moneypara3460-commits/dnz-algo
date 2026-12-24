@@ -50,6 +50,7 @@ jobs:
             adb shell uiautomator dump /sdcard/dnz.xml
             adb shell cat /sdcard/dnz.xml | grep 'DNZ ALGO'
             adb install mobile/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell pm grant com.dnzalgo.paper android.permission.POST_NOTIFICATIONS
             adb shell am instrument -w com.dnzalgo.paper.test/com.dnzalgo.paper.PaperSmoke | tee /tmp/dnz-paper-smoke.txt
             grep -q DNZ_RENDER_PASS /tmp/dnz-paper-smoke.txt
       - uses: actions/upload-artifact@v4
