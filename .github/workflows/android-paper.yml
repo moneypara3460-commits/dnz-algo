@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['mobile/**', '.github/workflows/android-paper.yml']
   push:
-    branches: [v4-supabase-paper, main]
+    branches: [main]
     paths: ['mobile/**', '.github/workflows/android-paper.yml']
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: gradle -p mobile --no-daemon :app:assembleDebug :app:lintDebug
+      - run: gradle -p mobile --no-daemon :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
       - name: Verify APK exists
         run: test -s mobile/app/build/outputs/apk/debug/app-debug.apk
       - name: Enable KVM for Android emulator
@@ -49,8 +49,11 @@ jobs:
             adb shell pidof com.dnzalgo.paper
             adb shell uiautomator dump /sdcard/dnz.xml
             adb shell cat /sdcard/dnz.xml | grep 'DNZ ALGO'
+            adb install mobile/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w com.dnzalgo.paper.test/com.dnzalgo.paper.PaperSmoke | tee /tmp/dnz-paper-smoke.txt
+            grep -q DNZ_RENDER_PASS /tmp/dnz-paper-smoke.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: DNZ-ALGO-v4-debug-apk
+          name: DNZ-ALGO-v5-debug-apk
           path: mobile/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
