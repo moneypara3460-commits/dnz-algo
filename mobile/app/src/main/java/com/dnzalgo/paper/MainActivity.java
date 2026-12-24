@@ -25,12 +25,12 @@ public final class MainActivity extends Activity {
  private final Runnable poll=new Runnable(){public void run(){if(active&&!access.isEmpty())load();if(active)handler.postDelayed(this,30000);}};
  private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(4),0,dp(4));return t;}
- private LinearLayout box(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(dp(16),dp(12),dp(16),dp(12));GradientDrawable d=new GradientDrawable();d.setColor(PANEL);d.setCornerRadius(dp(16));l.setBackground(d);return l;}
+ private LinearLayout box(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(16),dp(12),dp(16),dp(12));GradientDrawable d=new GradientDrawable();d.setColor(PANEL);d.setCornerRadius(dp(16));l.setBackground(d);return l;}
  private void add(LinearLayout l,View v){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);l.addView(v,p);}
  @Override public void onCreate(Bundle b){super.onCreate(b);
   getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
-  root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(40),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
+  root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(40),dp(16),dp(24));scroll.addView(root);setContentView(scroll);
   add(root,text("DNZ ALGO",28,MINT));add(root,text("BULUT PAPER LAB  •  BTC / USDT",12,DIM));
   LinearLayout login=box();add(root,login);add(login,text("Özel okuma erişimi",17,INK));
   key=new EditText(this);key.setSingleLine(true);key.setHint("64 karakterli erişim kodu");key.setTextColor(INK);key.setHintTextColor(DIM);key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setAutofillHints("password");add(login,key);
@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
   state=text("Bağlantı bekleniyor",14,DIM);add(root,state);
   LinearLayout wallet=box();add(root,wallet);add(wallet,text("SANAL PORTFÖY",13,DIM));balance=text("— USDT",35,MINT);add(wallet,balance);sub=text("Veri henüz alınmadı",14,DIM);add(wallet,sub);
   chart=new Curve();wallet.addView(chart,new LinearLayout.LayoutParams(-1,dp(160)));
-  details=new LinearLayout(this);details.setOrientation(1);add(root,details);
+  details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);add(root,details);
   add(root,text("Gerçek para ve emir yoktur. Kapanmış mumlar üzerinden gecikmeli OHLC simülasyonu; gerçekleşmiş fiyat veya kazanç garantisi değildir.",12,DIM));
  }
  @Override protected void onStart(){super.onStart();active=true;handler.removeCallbacks(poll);handler.post(poll);}
